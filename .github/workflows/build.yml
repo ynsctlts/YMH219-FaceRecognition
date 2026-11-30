@@ -1,0 +1,24 @@
+name: Windows build and OpenCV tests
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet restore
+      - run: dotnet build -c Release --no-restore --warnaserror
+      - name: Test real OpenCV detection and LBPH recognition
+        shell: pwsh
+        run: |
+          dotnet bin/Release/net10.0-windows/YMH219-FaceRecognition.dll --self-test
+          $testCode = $LASTEXITCODE
+          Get-Content artifacts/self-test.txt
+          exit $testCode
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: self-test-report
+          path: artifacts/self-test.txt

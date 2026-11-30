@@ -104,12 +104,39 @@ public sealed class MainForm : Form
         if (store.Entries.Select(e => e.Label).Distinct().Count() >= 2) Train();
         if (screenshots)
         {
+            RunUiChecks();
             OpenImage(Asset("demo-faces.png"));
             SaveScreenshot("01-yuz-algilama.png");
             InstallDemo();
             SaveScreenshot("02-etiketli-tanima.png");
             BeginInvoke(Close);
         }
+    }
+    private void RunUiChecks()
+    {
+        Directory.CreateDirectory("artifacts");
+        var checks = new List<string>();
+        // Guard normally closes screenshot mode on unexpected failures. These expected
+        // validation errors are tested directly so the form remains open for capture.
+        void Validation(Action action, string text, string name)
+        {
+            try { action(); } catch (Exception ex)
+            {
+                if (!ex.Message.Contains(text)) throw;
+                checks.Add("PASS: " + name); return;
+            }
+            throw new Exception("UI test failed: " + name);
+        }
+        Validation(Train, "en az iki", "Training without samples rejected");
+        Validation(AddSample, "onay", "Consent required before storing face");
+        consent.Checked = true;
+        Validation(AddSample, "tam olarak bir", "Empty image cannot become a sample");
+        consent.Checked = false;
+        Validation(() => OpenImage(Asset("missing.png")), "bulunamadı", "Missing image reported");
+        var badImage = Path.Combine(dataPath, "invalid.png");
+        File.WriteAllText(badImage, "not an image");
+        Validation(() => OpenImage(badImage), "okunamadı", "Corrupt image reported");
+        File.WriteAllLines("artifacts/ui-test.txt", checks);
     }
     private void Guard(Action action)
     {
@@ -119,7 +146,13 @@ public sealed class MainForm : Form
             if (capture is not null) StopCamera();
             status.Text = "Hata: " + ex.Message;
             status.ForeColor = Color.Firebrick;
-            if (screenshots) { File.WriteAllText("artifacts/screenshot-error.txt", ex.ToString()); BeginInvoke(Close); }
+            if (screenshots)
+            {
+                Directory.CreateDirectory("artifacts");
+                File.WriteAllText("artifacts/screenshot-error.txt", ex.ToString());
+                Environment.ExitCode = 1;
+                BeginInvoke(Close);
+            }
         }
     }
     private void Ready() { if (engine is null || store is null) throw new InvalidOperationException("Model yüklenemedi. Assets klasörünü kontrol edip uygulamayı yeniden açın."); }

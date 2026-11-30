@@ -8,6 +8,6 @@ internal static class Program
         ApplicationConfiguration.Initialize();
         if (args.Contains("--self-test")) return SelfTest.Run();
         Application.Run(new MainForm(args.Contains("--screenshots")));
-        return 0;
+        return Environment.ExitCode;
     }
 }
